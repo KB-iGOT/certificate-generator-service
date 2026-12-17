@@ -478,6 +478,10 @@ public class CertificateGeneratorActor extends BaseActor {
                     if (MapUtils.isNotEmpty(v2CertificateRegistry)) {
                         return v2CertificateRegistry;
                     }
+                    Map<String, Object> v1CertificateRegistry = certRegistryHelper.getCertificateRegistryUsingIdentifierV1(identifier);
+                    if (MapUtils.isNotEmpty(v1CertificateRegistry)) {
+                        return v1CertificateRegistry;
+                    }
                 }
         }
         return null;
