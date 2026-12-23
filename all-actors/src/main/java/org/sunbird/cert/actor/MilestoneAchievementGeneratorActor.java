@@ -138,11 +138,9 @@ public class MilestoneAchievementGeneratorActor extends BaseActor {
             String courseId = (String) request.getRequest().get(JsonKeys.COURSE_ID);
             String batchId = (String) request.getRequest().get(JsonKeys.BATCH_ID);
             String userId = (String) request.getRequest().get(JsonKeys.USER_ID);
-            Boolean isAdmin = (Boolean) request.getRequest().get(JsonKeys.IS_ADMIN);
             String incomingMilestoneId = (String) request.getRequest().get(JsonKeys.MILESTONE_ID);
-            if (isAdmin == null) {
-                validateUserToken(request, userId);
-            }
+            // No route of this actor is an admin route, so the requester must always be the user
+            validateUserToken(request, userId);
             Map<String, Object> contentInfo = issueMilestoneAchievementContentHelper.getCourseInfo(courseId);
             boolean isUserEligibleForMilestoneAchievement = true;
             Map<String, Object> milestoneAchievementRegistryMap = new HashMap<>();
