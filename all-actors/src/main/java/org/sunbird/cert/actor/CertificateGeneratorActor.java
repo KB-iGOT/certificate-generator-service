@@ -101,7 +101,9 @@ public class CertificateGeneratorActor extends BaseActor {
         String operation = request.getOperation();
         logger.info("onReceive method call start for operation {}", operation);
         if (CertActorOperation.GENERATE_CERTIFICATE.getOperation().equalsIgnoreCase(operation)) {
-            generateCertificate(request);
+            // A learner's own request: admin rights are never taken from the request body
+            request.getRequest().remove(JsonKeys.IS_ADMIN);
+            generateCertificate(request, false);
         } else if (CertActorOperation.GENERATE_CERTIFICATES_LEGACY_APP.getOperation().equalsIgnoreCase(operation)) {
             generateCertificateLegacyApp(request);
         } else if (CertActorOperation.GENERATE_CERTIFICATE_ADMIN.getOperation().equalsIgnoreCase(operation)) {
@@ -133,18 +135,21 @@ public class CertificateGeneratorActor extends BaseActor {
         return storageService;
     }
 
-    private void generateCertificate(Request request) throws BaseException {
+    /**
+     * @param isAdmin true only for the admin and legacy routes; it skips the check that the token user is the
+     *                requested user. It is set by the route, never read from the request body.
+     */
+    private void generateCertificate(Request request, boolean isAdmin) throws BaseException {
         try {
             logger.info("generateCertificate request received== {}", request.getRequest());
             String courseId = (String) request.getRequest().get(JsonKeys.COURSE_ID);
             String batchId = (String) request.getRequest().get(JsonKeys.BATCH_ID);
             String userId = (String) request.getRequest().get(JsonKeys.USER_ID);
-            Boolean isAdmin = (Boolean) request.getRequest().get(JsonKeys.IS_ADMIN);
             String eventIssueTypeFromRequest = (String) request.getRequest().get(JsonKeys.EVENT_ISSUE_NAME);
             if (StringUtils.isNotBlank(eventIssueTypeFromRequest) && !isAdmin) {
                 request.getRequest().remove(JsonKeys.EVENT_ISSUE_NAME);
             }
-            if (isAdmin == null) {
+            if (!isAdmin) {
                 List<String> userToken = scala.collection.JavaConverters.seqAsJavaList(
                         (scala.collection.Seq<String>) request.getHeaders().get(JsonKeys.X_AUTHENTICATED_USER_TOKEN)
                 );
@@ -631,8 +636,7 @@ public class CertificateGeneratorActor extends BaseActor {
                 request.getRequest().put(JsonKeys.COURSE_ID, courseId);
                 request.getRequest().put(JsonKeys.BATCH_ID, batchId);
                 request.getRequest().put(JsonKeys.USER_ID, userId);
-                request.getRequest().put(JsonKeys.IS_ADMIN, true);
-                generateCertificate(request);
+                generateCertificate(request, true);
 
             } else {
                 logger.error("generateCertificateV2 Legacy App:Exception Occurred while generating certificate, facing issue to get the proper data.");
@@ -652,12 +656,11 @@ public class CertificateGeneratorActor extends BaseActor {
     private void generateCertificateByAdmin(Request request) throws BaseException {
         try {
             logger.info("generateCertificateByAdmin request received== {}", request.getRequest());
-            request.getRequest().put(JsonKeys.IS_ADMIN, true);
             String eventIssueName = (String) request.getRequest().get(JsonKeys.EVENT_ISSUE_NAME);
             if (StringUtils.isNotBlank(eventIssueName)) {
                 request.getRequest().put(JsonKeys.EVENT_ISSUE_NAME, eventIssueName);
             }
-            generateCertificate(request);
+            generateCertificate(request, true);
         } catch (BaseException ex) {
             throw ex;
         } catch (Exception ex) {
