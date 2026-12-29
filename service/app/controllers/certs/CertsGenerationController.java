@@ -2,15 +2,20 @@ package controllers.certs;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.CompletionException;
 import java.util.function.Function;
 
 import akka.actor.ActorRef;
+import org.apache.commons.lang3.StringUtils;
 import org.sunbird.JsonKeys;
 import org.sunbird.BaseException;
+import org.sunbird.auth.AccessTokenValidator;
 import org.sunbird.incredible.processor.JsonKey;
 import org.sunbird.cert.actor.operation.CertActorOperation;
+import org.sunbird.message.IResponseMessage;
+import org.sunbird.message.ResponseCode;
 
 import controllers.BaseController;
 import controllers.RequestHandler;
@@ -49,6 +54,49 @@ public class CertsGenerationController extends BaseController {
                     Map<String, Object> context = new HashMap<>();
                     context.put(JsonKey.VERSION, JsonKey.VERSION_1);
                     req.setContext(context);
+                    new CertValidator().validateGenerateCertRequest(req);
+                    return null;
+                },
+                CertActorOperation.GENERATE_CERTIFICATE.getOperation());
+        return response;
+    }
+
+    /**
+     * Same as {@link #generateCertificate(Http.Request)} but the userId is always taken from
+     * the verified token, never trusted as-is from the request body: the controller re-verifies
+     * the token itself and overwrites any body-supplied userId before the actor runs, mirroring
+     * the existing /ngo wrapper pattern. The actor's own token-vs-body check still runs
+     * afterwards as defense in depth, but will always pass since the body now matches the token.
+     *
+     * @return a CompletableFuture of success response
+     */
+    public CompletionStage<Result> generateCertificateNgo(Http.Request httpRequest) {
+        String userToken = httpRequest.header(JsonKeys.X_AUTHENTICATED_USER_TOKEN)
+                .orElseGet(() -> httpRequest.header(JsonKeys.X_AUTHENTICATED_USER_TOKEN_CAMEL_CASE).orElse(null));
+        if (StringUtils.isBlank(userToken)) {
+            return CompletableFuture.completedFuture(RequestHandler.handleFailureResponse(
+                    new BaseException(IResponseMessage.INVALID_REQUESTED_DATA, JsonKeys.TOKEN_NOT_PROPER_MESSAGE, ResponseCode.BAD_REQUEST.getCode()),
+                    httpRequest));
+        }
+        String tokenUserId;
+        try {
+            tokenUserId = AccessTokenValidator.verifyUserToken(userToken, true);
+        } catch (Exception e) {
+            return CompletableFuture.completedFuture(RequestHandler.handleFailureResponse(e, httpRequest));
+        }
+        if (StringUtils.isBlank(tokenUserId)) {
+            return CompletableFuture.completedFuture(RequestHandler.handleFailureResponse(
+                    new BaseException(IResponseMessage.INVALID_REQUESTED_DATA, JsonKeys.TOKEN_NOT_PROPER_MESSAGE, ResponseCode.BAD_REQUEST.getCode()),
+                    httpRequest));
+        }
+        final String finalTokenUserId = tokenUserId;
+        CompletionStage<Result> response = handleRequest(certGenerateActorRef, httpRequest,
+                request -> {
+                    Request req = (Request) request;
+                    Map<String, Object> context = new HashMap<>();
+                    context.put(JsonKey.VERSION, JsonKey.VERSION_1);
+                    req.setContext(context);
+                    req.getRequest().put(JsonKey.USER_ID, finalTokenUserId);
                     new CertValidator().validateGenerateCertRequest(req);
                     return null;
                 },
